@@ -1,0 +1,162 @@
+import os
+from contextlib import contextmanager
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+from fastapi.templating import Jinja2Templates
+from app.database import DatabaseUnavailableError, get_db
+from app.auth import current_user, hash_password, set_session, verify_password
+from app.dependencies import require_roles
+from app.queries import user_queries, property_queries, booking_queries, community_queries
+
+app = FastAPI(title="UrbanNest")
+app.add_middleware(SessionMiddleware, secret_key=os.getenv("SESSION_SECRET", "development-only-secret"))
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
+templates = Jinja2Templates(directory="app/templates")
+
+@contextmanager
+def db_connection():
+    db = get_db()
+    try: yield db
+    finally: db.close()
+
+def page(request, name, **context):
+    return templates.TemplateResponse(request, name, {"user": current_user(request), **context})
+
+def go(path): return RedirectResponse(path, status_code=303)
+
+@app.exception_handler(DatabaseUnavailableError)
+def database_unavailable(request: Request, exc: DatabaseUnavailableError):
+    return templates.TemplateResponse(request, "database_error.html", {"user": current_user(request)}, status_code=503)
+
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request):
+    with db_connection() as db: properties=property_queries.search_properties(db)
+    return page(request,"home.html",properties=properties[:6])
+
+@app.get("/register")
+def register_page(request: Request): return page(request,"auth.html",mode="register")
+
+@app.post("/register")
+def register(request: Request, name: str=Form(...), email: str=Form(...), password: str=Form(...), phone: str=Form(""), nid_no: str=Form(""), role: str=Form("renter")):
+    if role not in {"renter","landlord"}: return go("/register?error=Invalid+role")
+    with db_connection() as db:
+        if user_queries.get_user_by_email(db,email): return go("/register?error=Email+already+exists")
+        user_id=user_queries.create_user(db,name,email,hash_password(password),phone,nid_no,role)
+        set_session(request,{"user_id":user_id,"name":name,"role":role})
+    return go("/dashboard")
+
+@app.get("/login")
+def login_page(request: Request): return page(request,"auth.html",mode="login")
+
+@app.post("/login")
+def login(request: Request, email: str=Form(...), password: str=Form(...)):
+    with db_connection() as db: user=user_queries.get_user_by_email(db,email)
+    if not user or not verify_password(password,user["password_hash"]): return go("/login?error=Invalid+email+or+password")
+    set_session(request,user); return go("/dashboard")
+
+@app.post("/logout")
+def logout(request: Request): request.session.clear(); return go("/")
+
+@app.get("/dashboard")
+def dashboard(request: Request):
+    user=require_roles(request)
+    with db_connection() as db:
+        if user["role"]=="landlord": return page(request,"dashboard.html",kind="Landlord",properties=property_queries.search_properties(db,landlord_id=user["id"]),bookings=booking_queries.landlord_bookings(db,user["id"]))
+        if user["role"]=="admin": return page(request,"admin.html",users=user_queries.all_users(db),properties=property_queries.search_properties(db))
+        return page(request,"dashboard.html",kind="Renter",properties=[],bookings=booking_queries.renter_bookings(db,user["id"]))
+
+@app.get("/properties")
+def properties(request: Request, city: str|None=None, min_price: int|None=None, max_price: int|None=None, bedrooms: int|None=None, amenity: str|None=None):
+    with db_connection() as db: rows=property_queries.search_properties(db,city,min_price,max_price,bedrooms,amenity)
+    return page(request,"properties.html",properties=rows)
+
+@app.get("/properties/new")
+def property_form(request: Request): require_roles(request,"landlord"); return page(request,"property_form.html")
+
+@app.post("/properties")
+def create_property(request: Request, title: str=Form(...), description: str=Form(""), address: str=Form(...), city: str=Form(...), price: int=Form(...), bedrooms: int=Form(...), washrooms: int=Form(1), balconies: int=Form(0), size_sqft: int=Form(0), floor_no: int=Form(0), amenities: str=Form("")):
+    user=require_roles(request,"landlord")
+    data=locals(); data["amenities"]=[a.strip() for a in amenities.split(",")]
+    with db_connection() as db: prop_id=property_queries.create_property(db,user["id"],data)
+    return go(f"/properties/{prop_id}")
+
+@app.get("/properties/{property_id}/edit")
+def edit_property_page(request: Request, property_id: int):
+    user=require_roles(request,"landlord")
+    with db_connection() as db: prop=property_queries.get_property(db,property_id)
+    if not prop or prop["landlord_id"] != user["id"]: return go("/dashboard")
+    return page(request,"property_form.html",property=prop)
+
+@app.post("/properties/{property_id}/edit")
+def edit_property(request: Request, property_id: int, title: str=Form(...), description: str=Form(""), address: str=Form(...), city: str=Form(...), price: int=Form(...), bedrooms: int=Form(...), washrooms: int=Form(1), balconies: int=Form(0), size_sqft: int=Form(0), floor_no: int=Form(0), amenities: str=Form("")):
+    user=require_roles(request,"landlord")
+    data=locals(); data["amenities"]=[a.strip() for a in amenities.split(",")]
+    with db_connection() as db: property_queries.update_property(db,property_id,user["id"],data)
+    return go(f"/properties/{property_id}")
+
+@app.get("/properties/{property_id}")
+def property_detail(request: Request, property_id: int):
+    with db_connection() as db:
+        prop=property_queries.get_property(db,property_id); reviews=community_queries.reviews_for_property(db,property_id)
+    if not prop: return go("/properties")
+    return page(request,"property_detail.html",property=prop,reviews=reviews)
+
+@app.post("/properties/{property_id}/delete")
+def delete_property(request: Request, property_id: int):
+    user=require_roles(request,"landlord")
+    with db_connection() as db: property_queries.delete_property(db,property_id,user["id"])
+    return go("/dashboard")
+
+@app.post("/properties/{property_id}/reviews")
+def review(request: Request, property_id: int, rating: int=Form(...), comment: str=Form(...)):
+    user=require_roles(request,"renter")
+    with db_connection() as db: community_queries.add_review(db,property_id,user["id"],rating,comment)
+    return go(f"/properties/{property_id}")
+
+@app.post("/bookings")
+def book(request: Request, property_id: int=Form(...), start_date: str=Form(...), end_date: str=Form(...), notes: str=Form("")):
+    user=require_roles(request,"renter")
+    with db_connection() as db: booking_queries.create_booking(db,property_id,user["id"],start_date,end_date,notes)
+    return go("/dashboard")
+
+@app.post("/bookings/{booking_id}/{decision}")
+def booking_decision(request: Request, booking_id: int, decision: str):
+    user=require_roles(request,"landlord")
+    with db_connection() as db: booking_queries.decide_booking(db,booking_id,user["id"],decision=="approve")
+    return go("/dashboard")
+
+@app.post("/payments/{lease_id}")
+def payment(request: Request, lease_id: int, status: str=Form(...)):
+    user=require_roles(request,"landlord")
+    with db_connection() as db: booking_queries.update_payment(db,lease_id,user["id"],status)
+    return go("/dashboard")
+
+@app.get("/roommates")
+def roommates(request: Request, city: str|None=None, max_rent: int|None=None, gender: str|None=None):
+    with db_connection() as db: listings=community_queries.roommate_listings(db,city,max_rent,gender)
+    return page(request,"roommates.html",listings=listings)
+
+@app.post("/roommates")
+def post_roommate(request: Request, property_id: int=Form(...), rent_per_seat: int=Form(...), gender_preference: str=Form(...), description: str=Form("")):
+    user=require_roles(request,"renter")
+    with db_connection() as db: community_queries.create_roommate(db,property_id,user["id"],rent_per_seat,gender_preference,description)
+    return go("/roommates")
+
+@app.get("/notifications")
+def notifications(request: Request):
+    user=require_roles(request)
+    with db_connection() as db: rows=community_queries.notifications(db,user["id"])
+    return page(request,"notifications.html",notifications=rows)
+
+@app.get("/emergency")
+def emergency(request: Request, city: str|None=None):
+    with db_connection() as db: contacts=community_queries.emergency_contacts(db,city)
+    return page(request,"emergency.html",contacts=contacts)
+
+@app.post("/admin/properties/{property_id}/status")
+def moderate_property(request: Request, property_id:int, status:str=Form(...)):
+    require_roles(request,"admin")
+    with db_connection() as db: property_queries.set_property_status(db,property_id,status)
+    return go("/dashboard")

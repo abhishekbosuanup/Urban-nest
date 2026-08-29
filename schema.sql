@@ -1,0 +1,34 @@
+CREATE DATABASE IF NOT EXISTS urbannest CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE urbannest;
+
+CREATE TABLE USER (
+  user_id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(150) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  nid_no VARCHAR(50), phone VARCHAR(30),
+  role ENUM('renter','landlord','admin') NOT NULL DEFAULT 'renter',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE PROPERTY (
+  property_id INT AUTO_INCREMENT PRIMARY KEY,
+  landlord_id INT NOT NULL, title VARCHAR(160) NOT NULL, description TEXT,
+  address VARCHAR(255) NOT NULL, city VARCHAR(100) NOT NULL, price DECIMAL(12,2) NOT NULL,
+  bedrooms INT NOT NULL, washrooms INT NOT NULL DEFAULT 1, balconies INT NOT NULL DEFAULT 0,
+  size_sqft INT DEFAULT 0, floor_no INT DEFAULT 0,
+  status ENUM('available','rented','hidden') NOT NULL DEFAULT 'available', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (landlord_id) REFERENCES USER(user_id)
+);
+CREATE TABLE AMENITY (amenity_id INT AUTO_INCREMENT PRIMARY KEY, property_id INT NOT NULL, name VARCHAR(80) NOT NULL, FOREIGN KEY (property_id) REFERENCES PROPERTY(property_id) ON DELETE CASCADE);
+CREATE TABLE BOOKING (
+  booking_id INT AUTO_INCREMENT PRIMARY KEY, property_id INT NOT NULL, renter_id INT NOT NULL,
+  start_date DATE NOT NULL, end_date DATE NOT NULL, notes TEXT, status ENUM('pending','approved','rejected') DEFAULT 'pending', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (property_id) REFERENCES PROPERTY(property_id), FOREIGN KEY (renter_id) REFERENCES USER(user_id)
+);
+CREATE TABLE LEASE_AGREEMENT (lease_id INT AUTO_INCREMENT PRIMARY KEY, booking_id INT NOT NULL UNIQUE, start_date DATE NOT NULL, end_date DATE NOT NULL, notice_period VARCHAR(100), conditions TEXT, FOREIGN KEY (booking_id) REFERENCES BOOKING(booking_id));
+CREATE TABLE PAYMENT (payment_id INT AUTO_INCREMENT PRIMARY KEY, lease_id INT NOT NULL UNIQUE, amount DECIMAL(12,2) NOT NULL, status ENUM('paid','unpaid') NOT NULL DEFAULT 'unpaid', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, FOREIGN KEY (lease_id) REFERENCES LEASE_AGREEMENT(lease_id));
+CREATE TABLE REVIEW (review_id INT AUTO_INCREMENT PRIMARY KEY, property_id INT NOT NULL, renter_id INT NOT NULL, rating TINYINT NOT NULL, comment TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, CHECK(rating BETWEEN 1 AND 5), FOREIGN KEY(property_id) REFERENCES PROPERTY(property_id), FOREIGN KEY(renter_id) REFERENCES USER(user_id));
+CREATE TABLE ROOMMATE (listing_id INT AUTO_INCREMENT PRIMARY KEY, property_id INT NOT NULL, renter_id INT NOT NULL, rent_per_seat DECIMAL(12,2) NOT NULL, gender_preference ENUM('male','female','any') DEFAULT 'any', description TEXT, status ENUM('open','closed') DEFAULT 'open', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(property_id) REFERENCES PROPERTY(property_id), FOREIGN KEY(renter_id) REFERENCES USER(user_id));
+CREATE TABLE NOTIFICATION (notification_id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, message VARCHAR(500) NOT NULL, is_read BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(user_id) REFERENCES USER(user_id) ON DELETE CASCADE);
+CREATE TABLE EMERGENCY_CONTACT (contact_id INT AUTO_INCREMENT PRIMARY KEY, city VARCHAR(100) NOT NULL, type ENUM('hospital','ambulance','police','fire') NOT NULL, name VARCHAR(150) NOT NULL, phone VARCHAR(30) NOT NULL, address VARCHAR(255));
+CREATE TABLE MAINTENANCE_REQ (request_id INT AUTO_INCREMENT PRIMARY KEY, renter_id INT NOT NULL, property_id INT NOT NULL, issue VARCHAR(200) NOT NULL, description TEXT, status ENUM('open','in_progress','resolved') DEFAULT 'open', FOREIGN KEY(renter_id) REFERENCES USER(user_id), FOREIGN KEY(property_id) REFERENCES PROPERTY(property_id));

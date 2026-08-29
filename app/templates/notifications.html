@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section class="page-title"><p class="eyebrow">UPDATES</p><h1>Notifications</h1></section><section class="feed">{% for n in notifications %}<article><b>{{n.message}}</b><small>{{n.created_at}}</small></article>{% else %}<p>You’re all caught up.</p>{% endfor %}</section>{% endblock %}
