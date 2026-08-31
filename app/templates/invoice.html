@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>UrbanNest Invoice</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="invoice">
+    <p class="eyebrow">PAYMENT RECEIPT</p>
+    <h1>UrbanNest invoice</h1>
+
+    <section class="panel">
+      <p><b>Transaction ID:</b> {{ invoice.transaction_id }}</p>
+      <p><b>Paid on:</b> {{ invoice.paid_at }}</p>
+      <p><b>Tenant:</b> {{ invoice.renter_name }}</p>
+      <p><b>Landlord:</b> {{ invoice.landlord_name }}</p>
+    </section>
+
+    <section class="panel">
+      <h2>{{ invoice.title }}</h2>
+      <p>{{ invoice.address }}, {{ invoice.city }}</p>
+      <h2>Amount paid: ৳{{ "{:,.2f}".format(invoice.amount) }}</h2>
+    </section>
+
+    <p>This is a computer-generated UrbanNest payment receipt.</p>
+  </main>
+</body>
+</html>

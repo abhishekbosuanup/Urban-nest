@@ -127,11 +127,46 @@ def booking_decision(request: Request, booking_id: int, decision: str):
     with db_connection() as db: booking_queries.decide_booking(db,booking_id,user["id"],decision=="approve")
     return go("/dashboard")
 
-@app.post("/payments/{lease_id}")
-def payment(request: Request, lease_id: int, status: str=Form(...)):
-    user=require_roles(request,"landlord")
-    with db_connection() as db: booking_queries.update_payment(db,lease_id,user["id"],status)
+@app.post("/payments/{lease_id}/process")
+def process_payment(
+    request: Request,
+    lease_id: int,
+    outcome: str = Form(...),
+):
+    user = require_roles(request, "renter")
+
+    if outcome not in {"completed", "failed"}:
+        return go("/dashboard")
+
+    with db_connection() as db:
+        booking_queries.process_tenant_payment(
+            db, lease_id, user["id"], outcome
+        )
+
     return go("/dashboard")
+
+
+@app.get("/payments/{lease_id}/invoice")
+def download_invoice(request: Request, lease_id: int):
+    user = require_roles(request, "renter")
+
+    with db_connection() as db:
+        invoice = booking_queries.invoice_for_renter(
+            db, lease_id, user["id"]
+        )
+
+    if not invoice:
+        return go("/dashboard")
+
+    return templates.TemplateResponse(
+        request,
+        "invoice.html",
+        {"user": current_user(request), "invoice": invoice},
+        headers={
+            "Content-Disposition":
+                f'attachment; filename="UrbanNest-invoice-{lease_id}.html"'
+        },
+    )
 
 @app.get("/roommates")
 def roommates(request: Request, city: str|None=None, max_rent: int|None=None, gender: str|None=None):
@@ -149,6 +184,122 @@ def notifications(request: Request):
     user=require_roles(request)
     with db_connection() as db: rows=community_queries.notifications(db,user["id"])
     return page(request,"notifications.html",notifications=rows)
+@app.get("/api/notifications/unread")
+def unread_notification_api(request: Request):
+    user = require_roles(request)
+    with db_connection() as db:
+        rows = community_queries.unread_notifications(db, user["id"])
+    return {"count": len(rows), "notifications": rows}
+
+
+@app.post("/api/notifications/{notification_id}/read")
+def read_notification(request: Request, notification_id: int):
+    user = require_roles(request)
+    with db_connection() as db:
+        updated = community_queries.mark_notification_read(
+            db, notification_id, user["id"]
+        )
+    return {"updated": bool(updated)}
+@app.get("/maintenance")
+def maintenance_page(request: Request):
+    user = require_roles(request)
+    properties = []
+
+    with db_connection() as db:
+        if user["role"] == "renter":
+            properties = community_queries.maintenance_properties_for_renter(
+                db, user["id"]
+            )
+            requests = community_queries.renter_maintenance_requests(
+                db, user["id"]
+            )
+        elif user["role"] == "landlord":
+            requests = community_queries.landlord_maintenance_requests(
+                db, user["id"]
+            )
+        else:
+            requests = community_queries.all_maintenance_requests(db)
+
+    return page(
+        request,
+        "maintenance.html",
+        kind=user["role"],
+        properties=properties,
+        requests=requests,
+    )
+
+
+@app.post("/maintenance")
+def submit_maintenance_request(
+    request: Request,
+    property_id: int = Form(...),
+    issue: str = Form(...),
+    category: str = Form(...),
+    priority: str = Form(...),
+    description: str = Form(""),
+):
+    user = require_roles(request, "renter")
+
+    if priority not in {"low", "medium", "high", "urgent"}:
+        return go("/maintenance")
+
+    with db_connection() as db:
+        result = community_queries.create_maintenance_request(
+            db,
+            user["id"],
+            property_id,
+            issue,
+            category,
+            priority,
+            description,
+        )
+        if result:
+            community_queries.create_notification(
+                db,
+                result["landlord_id"],
+                f"New {priority} maintenance request: {issue}.",
+            )
+
+    return go("/maintenance")
+
+
+@app.post("/maintenance/{request_id}/status")
+def update_maintenance_status(
+    request: Request,
+    request_id: int,
+    status: str = Form(...),
+    technician_name: str = Form(""),
+    repair_cost: str = Form(""),
+):
+    user = require_roles(request, "landlord", "admin")
+
+    if status not in {"pending", "in_progress", "resolved"}:
+        return go("/maintenance")
+
+    try:
+        cost = float(repair_cost) if repair_cost.strip() else None
+    except ValueError:
+        return go("/maintenance")
+
+    with db_connection() as db:
+        if user["role"] == "admin":
+            request_row = community_queries.update_maintenance_request_as_admin(
+                db, request_id, status, technician_name, cost
+            )
+        else:
+            request_row = community_queries.update_maintenance_request(
+                db, request_id, user["id"], status, technician_name, cost
+            )
+
+        if request_row:
+            community_queries.create_notification(
+                db,
+                request_row["renter_id"],
+                f"Maintenance request for {request_row['title']} is now "
+                f"{status.replace('_', ' ')}.",
+            )
+
+    return go("/maintenance")
 
 @app.get("/emergency")
 def emergency(request: Request, city: str|None=None):

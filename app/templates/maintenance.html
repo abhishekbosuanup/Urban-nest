@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<section class="page-title">
+  <p class="eyebrow">PROPERTY CARE</p>
+  <h1>Maintenance requests</h1>
+</section>
+
+{% if kind == "renter" %}
+<section class="panel">
+  <h2>Report an issue</h2>
+
+  {% if properties %}
+  <form action="/maintenance" method="post" class="form-grid">
+    <label>
+      Rented property
+      <select name="property_id" required>
+        {% for property in properties %}
+        <option value="{{ property.property_id }}">
+          {{ property.title }} — {{ property.city }}
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label>
+      Issue title
+      <input name="issue" required placeholder="e.g. Water leak in kitchen">
+    </label>
+
+    <label>
+      Category
+      <select name="category" required>
+        <option>Plumbing</option>
+        <option>Electrical</option>
+        <option>Appliance</option>
+        <option>Structural</option>
+        <option>Other</option>
+      </select>
+    </label>
+
+    <label>
+      Priority
+      <select name="priority" required>
+        <option value="low">Low</option>
+        <option value="medium" selected>Medium</option>
+        <option value="high">High</option>
+        <option value="urgent">Urgent</option>
+      </select>
+    </label>
+
+    <label class="full-width">
+      Description
+      <textarea name="description" rows="4" placeholder="Describe the problem and its location."></textarea>
+    </label>
+
+    <button class="button" type="submit">Submit request</button>
+  </form>
+  {% else %}
+  <p>You can submit a request after a landlord approves a booking for one of your properties.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section>
+  <h2>
+    {% if kind == "renter" %}
+    Your requests
+    {% else %}
+    Requests to review
+    {% endif %}
+  </h2>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Property</th>
+          {% if kind != "renter" %}
+          <th>Tenant</th>
+          {% endif %}
+          <th>Issue</th>
+          <th>Category</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Details</th>
+          {% if kind != "renter" %}
+          <th>Update</th>
+          {% endif %}
+        </tr>
+      </thead>
+
+      <tbody>
+        {% for request in requests %}
+        <tr>
+          <td>{{ request.title }}</td>
+
+          {% if kind != "renter" %}
+          <td>
+            {{ request.renter_name }}
+            <small>{{ request.renter_phone or "No phone number" }}</small>
+          </td>
+          {% endif %}
+
+          <td>
+            <b>{{ request.issue }}</b>
+            <small>{{ request.description or "No additional details." }}</small>
+          </td>
+          <td>{{ request.category }}</td>
+          <td>{{ request.priority }}</td>
+          <td>
+            <span class="status {{ request.status }}">{{ request.status }}</span>
+          </td>
+          <td>
+            Technician: {{ request.technician_name or "Not assigned" }}
+            <small>
+              Repair cost:
+              {% if request.repair_cost is not none %}
+              ৳{{ "{:,.2f}".format(request.repair_cost) }}
+              {% else %}
+              Not recorded
+              {% endif %}
+            </small>
+          </td>
+
+          {% if kind != "renter" %}
+          <td>
+            <form
+              class="maintenance-update"
+              action="/maintenance/{{ request.request_id }}/status"
+              method="post"
+            >
+              <select name="status">
+                <option value="pending" {% if request.status == "pending" %}selected{% endif %}>Pending</option>
+                <option value="in_progress" {% if request.status == "in_progress" %}selected{% endif %}>In progress</option>
+                <option value="resolved" {% if request.status == "resolved" %}selected{% endif %}>Resolved</option>
+              </select>
+
+              <input
+                name="technician_name"
+                value="{{ request.technician_name or '' }}"
+                placeholder="Technician"
+              >
+
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                name="repair_cost"
+                value="{{ request.repair_cost or '' }}"
+                placeholder="Repair cost"
+              >
+
+              <button type="submit">Save</button>
+            </form>
+          </td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8">No maintenance requests yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

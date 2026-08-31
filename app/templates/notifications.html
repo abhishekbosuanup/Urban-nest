@@ -1,1 +1,46 @@
-{% extends 'base.html' %}{% block content %}<section class="page-title"><p class="eyebrow">UPDATES</p><h1>Notifications</h1></section><section class="feed">{% for n in notifications %}<article><b>{{n.message}}</b><small>{{n.created_at}}</small></article>{% else %}<p>You’re all caught up.</p>{% endfor %}</section>{% endblock %}
+{% extends 'base.html' %}
+
+{% block content %}
+<section class="page-title">
+  <p class="eyebrow">UPDATES</p>
+  <h1>Notifications</h1>
+</section>
+
+<section class="feed">
+  {% for n in notifications %}
+  <article
+    class="notification-item{% if not n.is_read %} unread{% endif %}"
+    data-notification-id="{{ n.notification_id }}"
+  >
+    <b>{{ n.message }}</b>
+    <small>{{ n.created_at }}</small>
+    {% if not n.is_read %}
+    <span class="unread-label">New</span>
+    {% endif %}
+  </article>
+  {% else %}
+  <p>You’re all caught up.</p>
+  {% endfor %}
+</section>
+
+<script>
+document.querySelectorAll(".notification-item.unread").forEach((item) => {
+  item.addEventListener("click", async () => {
+    const response = await fetch(
+      `/api/notifications/${item.dataset.notificationId}/read`,
+      { method: "POST" }
+    );
+
+    if (!response.ok) return;
+
+    item.classList.remove("unread");
+    const label = item.querySelector(".unread-label");
+    if (label) label.remove();
+
+    if (typeof refreshNotificationCount === "function") {
+      refreshNotificationCount();
+    }
+  });
+});
+</script>
+{% endblock %}

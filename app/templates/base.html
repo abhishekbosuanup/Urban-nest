@@ -1,3 +1,63 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UrbanNest</title><link rel="stylesheet" href="/static/style.css"></head><body>
-<nav><a class="brand" href="/">Urban<span>Nest</span></a><div class="navlinks"><a href="/properties">Find homes</a><a href="/roommates">Roommates</a><a href="/emergency">Emergency</a>{% if user %}<a href="/notifications">Notifications</a><a href="/dashboard">Dashboard</a><form action="/logout" method="post"><button class="link">Log out</button></form>{% else %}<a href="/login">Log in</a><a class="button small" href="/register">Join UrbanNest</a>{% endif %}</div></nav>
-<main>{% block content %}{% endblock %}</main><footer>UrbanNest · A simpler way to rent, share, and settle in.</footer></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>UrbanNest</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav>
+    <a class="brand" href="/">Urban<span>Nest</span></a>
+
+    <div class="navlinks">
+      <a href="/properties">Find homes</a>
+      <a href="/roommates">Roommates</a>
+      <a href="/emergency">Emergency</a>
+
+      {% if user %}
+      <a class="notification-link" href="/notifications" aria-label="Notifications">
+        🔔 <span id="notification-count" class="notification-count" hidden>0</span>
+      </a>
+      <a href="/maintenance">Maintenance</a>
+      <a href="/dashboard">Dashboard</a>
+
+      <form action="/logout" method="post">
+        <button class="link">Log out</button>
+      </form>
+      {% else %}
+      <a href="/login">Log in</a>
+      <a class="button small" href="/register">Join UrbanNest</a>
+      {% endif %}
+    </div>
+  </nav>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>UrbanNest · A simpler way to rent, share, and settle in.</footer>
+
+  {% if user %}
+  <script>
+  async function refreshNotificationCount() {
+    try {
+      const response = await fetch("/api/notifications/unread");
+      if (!response.ok) return;
+
+      const data = await response.json();
+      const count = document.getElementById("notification-count");
+      if (!count) return;
+
+      count.textContent = data.count;
+      count.hidden = data.count === 0;
+    } catch (error) {
+      console.error("Could not load notifications.", error);
+    }
+  }
+
+  refreshNotificationCount();
+  </script>
+  {% endif %}
+</body>
+</html>
