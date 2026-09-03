@@ -1,1 +1,131 @@
-{% extends 'base.html' %}{% block content %}<section class="detail"><div><p class="eyebrow">{{property.city|upper}} · AVAILABLE NOW</p><h1>{{property.title}}</h1><p class="lead">{{property.description}}</p><div class="facts"><span>{{property.bedrooms}} Bedrooms</span><span>{{property.washrooms}} Washrooms</span><span>{{property.size_sqft}} sqft</span><span>Floor {{property.floor_no}}</span></div><h2>What’s included</h2><p class="tags">{{property.amenities|join(' · ') or 'Contact owner for details'}}</p><h2>Tenant reviews</h2>{% for r in reviews %}<article class="review"><b>{{r.name}} · {{r.rating}}/5</b><p>{{r.comment}}</p></article>{% else %}<p class="muted">No reviews yet.</p>{% endfor %}{% if user and user.role=='renter' %}<form class="review-form" action="/properties/{{property.property_id}}/reviews" method="post"><input type="number" name="rating" min="1" max="5" placeholder="Rating 1-5" required><input name="comment" placeholder="Share your experience" required><button>Post review</button></form>{% endif %}</div><aside class="booking"><p class="price">৳{{ "{:,}".format(property.price) }}<small> / month</small></p><p>{{property.address}}</p>{% if user and user.role=='renter' %}<form action="/bookings" method="post"><input type="hidden" name="property_id" value="{{property.property_id}}"><label>Move-in<input name="start_date" type="date" required></label><label>Move-out<input name="end_date" type="date" required></label><label>Note<textarea name="notes"></textarea></label><button class="button">Request to rent</button></form>{% elif not user %}<a class="button" href="/login">Log in to request</a>{% else %}<p>Hosted by {{property.landlord_name}}<br>{{property.landlord_phone}}</p>{% endif %}</aside></section>{% endblock %}
+{% extends 'base.html' %}{% block content %}
+<section class="detail">
+  <div>
+    <p class="eyebrow">{{ property.city|upper }} · AVAILABLE NOW</p>
+    <h1>{{ property.title }}</h1>
+
+    {% if property.avg_rating %}
+    {% set full_stars = (property.avg_rating | round | int) %}
+    <div class="rating-pill">
+      <span class="star-gold">{% for i in range(full_stars) %}★{% endfor %}{% for i in range(5 - full_stars) %}☆{% endfor %}</span>
+      <b>{{ property.avg_rating }}</b>
+      <span class="muted">· {{ property.review_count }} review{% if property.review_count != 1 %}s{% endif %}</span>
+    </div>
+    {% endif %}
+
+    <p class="lead">{{ property.description }}</p>
+
+    <div class="facts">
+      <span>{{ property.bedrooms }} Bedrooms</span>
+      <span>{{ property.washrooms }} Washrooms</span>
+      <span>{{ property.size_sqft }} sqft</span>
+      <span>Floor {{ property.floor_no }}</span>
+    </div>
+
+    <h2>What's included</h2>
+    <p class="tags">{{ property.amenities|join(' · ') or 'Contact owner for details' }}</p>
+
+    <!-- ── Reviews ─────────────────────────────────────── -->
+    <div class="reviews-section">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
+        <h2 style="margin:0">Tenant Reviews</h2>
+        {% if property.review_count %}
+        <span class="review-count-badge">{{ property.review_count }}</span>
+        {% endif %}
+      </div>
+
+      {% for r in reviews %}
+      <article class="review">
+        <div class="review-header">
+          <div class="reviewer-info">
+            <b>{{ r.name }}</b>
+            <span class="stars-row">{% for i in range(r.rating) %}★{% endfor %}{% for i in range(5 - r.rating) %}☆{% endfor %}</span>
+          </div>
+          <small class="muted">{{ r.created_at.strftime('%b %Y') }}</small>
+        </div>
+        <p style="margin:6px 0 0">{{ r.comment }}</p>
+        {% if user and user.role == 'renter' and r.renter_id == user.id %}
+        <form method="post" action="/properties/{{ property.property_id }}/reviews/{{ r.review_id }}/delete"
+              style="margin:8px 0 0" onsubmit="return confirm('Delete your review?')">
+          <button class="danger small">Delete my review</button>
+        </form>
+        {% endif %}
+      </article>
+      {% else %}
+      <p class="muted">No reviews yet. Be the first to share your experience!</p>
+      {% endfor %}
+
+      <!-- ── Review form (renter only) ── -->
+      {% if user and user.role == 'renter' %}
+
+        {% if review_error %}
+        <p class="error" style="margin-top:16px">⚠ {{ review_error }}</p>
+        {% endif %}
+
+        <div class="review-form-section">
+          {% if my_review %}
+          <h3>Edit Your Review</h3>
+          <form method="post" action="/properties/{{ property.property_id }}/reviews/{{ my_review.review_id }}/edit"
+                id="review-form">
+          {% else %}
+          <h3>Leave a Review</h3>
+          <form method="post" action="/properties/{{ property.property_id }}/reviews"
+                id="review-form">
+          {% endif %}
+
+            <div class="form-group">
+              <span class="form-label">Your Rating</span>
+              <div class="star-picker">
+                {% for i in [5, 4, 3, 2, 1] %}
+                <input type="radio" id="star-{{ i }}" name="rating" value="{{ i }}"
+                  {% if my_review and my_review.rating == i %}checked{% endif %} required>
+                <label for="star-{{ i }}" title="{{ i }} star{% if i != 1 %}s{% endif %}">★</label>
+                {% endfor %}
+              </div>
+            </div>
+
+            <label>Your Experience
+              <textarea name="comment" rows="4"
+                        placeholder="Share what you liked, what could be better..." required>{% if my_review %}{{ my_review.comment }}{% endif %}</textarea>
+            </label>
+
+            <button class="button" type="submit">
+              {% if my_review %}Update Review{% else %}Post Review{% endif %}
+            </button>
+          </form>
+
+          {% if my_review %}
+          <form method="post"
+                action="/properties/{{ property.property_id }}/reviews/{{ my_review.review_id }}/delete"
+                style="margin-top:10px"
+                onsubmit="return confirm('Delete your review? This cannot be undone.')">
+            <button class="danger small">Delete My Review</button>
+          </form>
+          {% endif %}
+        </div>
+
+      {% elif not user %}
+      <p class="muted" style="margin-top:20px"><a href="/login">Log in</a> to leave a review.</p>
+      {% endif %}
+    </div><!-- /reviews-section -->
+  </div>
+
+  <aside class="booking">
+    <p class="price">৳{{ "{:,}".format(property.price) }}<small> / month</small></p>
+    <p>{{ property.address }}</p>
+    {% if user and user.role == 'renter' %}
+    <form action="/bookings" method="post">
+      <input type="hidden" name="property_id" value="{{ property.property_id }}">
+      <label>Move-in<input name="start_date" type="date" required></label>
+      <label>Move-out<input name="end_date" type="date" required></label>
+      <label>Note<textarea name="notes"></textarea></label>
+      <button class="button">Request to rent</button>
+    </form>
+    {% elif not user %}
+    <a class="button" href="/login">Log in to request</a>
+    {% else %}
+    <p>Hosted by {{ property.landlord_name }}<br>{{ property.landlord_phone }}</p>
+    {% endif %}
+  </aside>
+</section>
+{% endblock %}

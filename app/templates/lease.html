@@ -1,0 +1,179 @@
+{% extends 'base.html' %}{% block content %}
+<div class="lease-doc-wrapper">
+
+  <!-- Header -->
+  <div class="lease-header">
+    <div>
+      <p class="eyebrow">LEASE AGREEMENT</p>
+      <h1>Lease #{{ lease.lease_id }}</h1>
+      <p class="muted" style="margin-top:4px">
+        Booking #{{ lease.booking_id }} ·
+        <span class="status {{ lease.booking_status }}">{{ lease.booking_status }}</span>
+      </p>
+    </div>
+    <div class="lease-payment-badge {% if lease.payment_status == 'completed' %}paid{% elif lease.payment_status == 'failed' %}failed{% else %}pending{% endif %}">
+      <span class="eyebrow" style="color:inherit">PAYMENT</span>
+      <b>{{ lease.payment_status | upper }}</b>
+      {% if lease.payment_amount %}
+      <span>৳{{ "{:,.2f}".format(lease.payment_amount) }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <hr class="lease-rule">
+
+  <!-- Two-column body -->
+  <div class="lease-body">
+
+    <!-- Left: Lease document -->
+    <div>
+
+      <!-- Parties -->
+      <section class="lease-section">
+        <h2>Parties</h2>
+        <div class="lease-grid-2">
+          <div class="lease-field">
+            <span class="lease-label">TENANT</span>
+            <b>{{ lease.renter_name }}</b>
+            {% if lease.renter_phone %}<small>{{ lease.renter_phone }}</small>{% endif %}
+            {% if lease.renter_email %}<small>{{ lease.renter_email }}</small>{% endif %}
+          </div>
+          <div class="lease-field">
+            <span class="lease-label">LANDLORD</span>
+            <b>{{ lease.landlord_name }}</b>
+            {% if lease.landlord_phone %}<small>{{ lease.landlord_phone }}</small>{% endif %}
+          </div>
+        </div>
+      </section>
+
+      <hr class="lease-rule">
+
+      <!-- Property -->
+      <section class="lease-section">
+        <h2>Property</h2>
+        <div class="lease-grid-2">
+          <div class="lease-field">
+            <span class="lease-label">ADDRESS</span>
+            <b>{{ lease.title }}</b>
+            <small>{{ lease.address }}, {{ lease.city }}</small>
+          </div>
+          <div class="lease-field">
+            <span class="lease-label">MONTHLY RENT</span>
+            <b style="font-size:22px;font-family:'Playfair Display'">৳{{ "{:,}".format(lease.price) }}</b>
+          </div>
+        </div>
+      </section>
+
+      <hr class="lease-rule">
+
+      <!-- Term -->
+      <section class="lease-section">
+        <h2>Term</h2>
+        <div class="lease-grid-3">
+          <div class="lease-field">
+            <span class="lease-label">MOVE-IN DATE</span>
+            <b>{{ lease.start_date }}</b>
+          </div>
+          <div class="lease-field">
+            <span class="lease-label">MOVE-OUT DATE</span>
+            <b>{{ lease.end_date }}</b>
+          </div>
+          <div class="lease-field">
+            <span class="lease-label">NOTICE PERIOD</span>
+            <b>{{ lease.notice_period or 'Not specified' }}</b>
+          </div>
+        </div>
+      </section>
+
+      <hr class="lease-rule">
+
+      <!-- Conditions -->
+      <section class="lease-section">
+        <h2>Conditions</h2>
+        {% if landlord_edit %}
+        <!-- Landlord edit form -->
+        <form method="post" action="/leases/{{ lease.lease_id }}/edit" id="lease-edit-form">
+          <label>Notice Period
+            <input name="notice_period" value="{{ lease.notice_period or '' }}"
+                   placeholder="e.g. 30 days" id="input-notice">
+          </label>
+          <label>Terms &amp; Conditions
+            <textarea name="conditions" rows="6" id="input-conditions"
+                      placeholder="Enter rental terms, house rules, and any special conditions...">{{ lease.conditions or '' }}</textarea>
+          </label>
+          <div style="display:flex;gap:10px;margin-top:4px">
+            <button class="button" type="submit" id="btn-save-lease">Save Terms</button>
+          </div>
+        </form>
+        {% else %}
+        <p style="line-height:1.7;white-space:pre-line">{{ lease.conditions or 'Standard UrbanNest rental terms apply.' }}</p>
+        {% endif %}
+      </section>
+
+      {% if lease.transaction_id %}
+      <hr class="lease-rule">
+      <section class="lease-section">
+        <h2>Payment Receipt</h2>
+        <div class="lease-grid-2">
+          <div class="lease-field">
+            <span class="lease-label">TRANSACTION ID</span>
+            <b style="font-family:monospace;font-size:13px">{{ lease.transaction_id }}</b>
+          </div>
+          <div class="lease-field">
+            <span class="lease-label">PAID AT</span>
+            <b>{{ lease.paid_at }}</b>
+          </div>
+        </div>
+      </section>
+      {% endif %}
+
+    </div><!-- /left -->
+
+    <!-- Right sidebar: actions -->
+    <aside class="lease-sidebar">
+      <div class="lease-sidebar-inner">
+        <p class="eyebrow" style="margin-bottom:12px">ACTIONS</p>
+
+        {% if user.role == 'renter' %}
+          {% if lease.payment_status in ['pending', 'failed'] %}
+          <form method="post" action="/payments/{{ lease.lease_id }}/process" id="payment-form">
+            <label style="font-size:13px">Simulate payment
+              <select name="outcome" id="select-outcome">
+                <option value="completed">Successful payment</option>
+                <option value="failed">Failed payment</option>
+              </select>
+            </label>
+            <button class="button" id="btn-pay" style="width:100%;margin-top:4px">
+              Pay ৳{{ "{:,.2f}".format(lease.payment_amount) }}
+            </button>
+          </form>
+          {% elif lease.payment_status == 'completed' %}
+          <a class="button" href="/payments/{{ lease.lease_id }}/invoice"
+             id="btn-invoice" style="display:block;text-align:center">
+            Download Invoice
+          </a>
+          {% endif %}
+        {% endif %}
+
+        {% if user.role == 'landlord' and not landlord_edit and lease.payment_status != 'completed' %}
+        <a class="button" href="/leases/{{ lease.lease_id }}?edit=1"
+           id="btn-edit-terms" style="display:block;text-align:center;background:#5c6e69;margin-top:10px">
+          Edit Terms
+        </a>
+        {% endif %}
+
+        <a href="/dashboard" class="muted"
+           style="display:block;text-align:center;margin-top:18px;font-size:13px">
+          ← Back to Dashboard
+        </a>
+      </div>
+    </aside>
+
+  </div><!-- /lease-body -->
+
+  <p class="muted" style="font-size:12px;margin-top:40px;text-align:center">
+    This is a legally binding rental agreement managed through UrbanNest.
+    Lease #{{ lease.lease_id }} · Generated {{ lease.start_date }}
+  </p>
+</div>
+{% endblock %}

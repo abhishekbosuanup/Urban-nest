@@ -1,1 +1,126 @@
-{% extends 'base.html' %}{% block content %}<section class="page-title"><p class="eyebrow">SHARE A HOME</p><h1>Find your kind of roommate.</h1><form class="filters" method="get"><input name="city" placeholder="City"><input name="max_rent" type="number" placeholder="Max monthly share"><select name="gender"><option value="">Any preference</option><option>male</option><option>female</option><option>any</option></select><button>Search</button></form></section><div class="cards">{% for r in listings %}<article class="card"><p class="muted">{{r.city}} · {{r.gender_preference}} preferred</p><h3>{{r.title}}</h3><b>৳{{ "{:,}".format(r.rent_per_seat) }} / seat</b><p>{{r.description}}</p><small>Posted by {{r.poster_name}}</small></article>{% else %}<p>No roommate listings match yet.</p>{% endfor %}</div>{% if user and user.role=='renter' %}<section class="auth wide"><h2>Post a roommate listing</h2><form method="post"><label>Property ID<input type="number" name="property_id" required></label><label>Monthly rent per seat<input type="number" name="rent_per_seat" required></label><label>Gender preference<select name="gender_preference"><option>any</option><option>male</option><option>female</option></select></label><label>Description<textarea name="description"></textarea></label><button class="button">Post listing</button></form></section>{% endif %}{% endblock %}
+{% extends 'base.html' %}{% block content %}
+<section class="page-title">
+  <p class="eyebrow">SHARE A HOME</p>
+  <h1>Find your kind of roommate.</h1>
+  <form class="filters" method="get" id="roommate-filter-form">
+    <input name="city" placeholder="City" value="{{ city or '' }}">
+    <input name="max_rent" type="number" placeholder="Max monthly share" value="{{ max_rent or '' }}">
+    <select name="gender">
+      <option value="" {% if not gender %}selected{% endif %}>Any preference</option>
+      <option value="male"   {% if gender == 'male'   %}selected{% endif %}>Male only</option>
+      <option value="female" {% if gender == 'female' %}selected{% endif %}>Female only</option>
+      <option value="any"    {% if gender == 'any'    %}selected{% endif %}>Any</option>
+    </select>
+    <button type="submit">Search</button>
+  </form>
+</section>
+
+<!-- ── Public listings ─────────────────────────────── -->
+<div class="cards">
+  {% for r in listings %}
+  <article class="card">
+    <p class="muted">
+      {{ r.city }}
+      · <span class="gender-tag">{% if r.gender_preference == 'any' %}Any gender{% else %}{{ r.gender_preference|capitalize }} preferred{% endif %}</span>
+    </p>
+    <h3><a href="/roommates/{{ r.listing_id }}">{{ r.title }}</a></h3>
+    <b class="price-highlight">৳{{ "{:,}".format(r.rent_per_seat) }} / seat</b>
+    <p style="margin:6px 0">{{ r.description or 'No description provided.' }}</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
+      <small class="muted">Posted by {{ r.poster_name }}</small>
+      <a class="button small" href="/roommates/{{ r.listing_id }}">View details →</a>
+    </div>
+
+    {% if user and user.role == 'renter' and r.renter_id == user.id %}
+    <div style="display:flex;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+      <form method="post" action="/roommates/{{ r.listing_id }}/status" style="margin:0">
+        <input type="hidden" name="status" value="closed">
+        <button class="small" style="background:#5c6e69">Close</button>
+      </form>
+      <form method="post" action="/roommates/{{ r.listing_id }}/delete" style="margin:0"
+            onsubmit="return confirm('Delete this listing?')">
+        <button class="danger small">Delete</button>
+      </form>
+    </div>
+    {% endif %}
+  </article>
+  {% else %}
+  <p style="grid-column:1/-1;color:#5c6e69">No roommate listings match your search. Try different filters.</p>
+  {% endfor %}
+</div>
+
+{% if user and user.role == 'renter' %}
+
+<!-- ── My listings (including closed) ─────────────── -->
+{% if my_listings %}
+<section class="my-listings-section">
+  <h2>My Listings</h2>
+  <p class="muted" style="margin-top:-10px;margin-bottom:16px">Manage your open and closed listings below.</p>
+  <div class="cards">
+    {% for r in my_listings %}
+    <article class="card">
+      <p class="muted">
+        {{ r.city }}
+        · <span class="roommate-status-{{ r.status }}">● {{ r.status|upper }}</span>
+      </p>
+      <h3>{{ r.title }}</h3>
+      <b>৳{{ "{:,}".format(r.rent_per_seat) }} / seat</b>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        {% if r.status == 'open' %}
+        <form method="post" action="/roommates/{{ r.listing_id }}/status" style="margin:0">
+          <input type="hidden" name="status" value="closed">
+          <button class="small" style="background:#5c6e69">Close Listing</button>
+        </form>
+        {% else %}
+        <form method="post" action="/roommates/{{ r.listing_id }}/status" style="margin:0">
+          <input type="hidden" name="status" value="open">
+          <button class="button small">Reopen</button>
+        </form>
+        {% endif %}
+        <a class="button small" href="/roommates/{{ r.listing_id }}" style="background:#5c6e69">View</a>
+        <form method="post" action="/roommates/{{ r.listing_id }}/delete" style="margin:0"
+              onsubmit="return confirm('Delete this listing?')">
+          <button class="danger small">Delete</button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- ── Post a new listing ──────────────────────────── -->
+<section class="auth wide" id="post-listing" style="margin-top:40px">
+  <h2>Post a Roommate Listing</h2>
+  <form method="post" action="/roommates">
+    <label>Property
+      <select name="property_id" id="post-property" required>
+        <option value="">— Select a property —</option>
+        {% for p in available_properties %}
+        <option value="{{ p.property_id }}">{{ p.title }} ({{ p.city }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if not available_properties %}
+    <p class="muted" style="font-size:13px">No available properties found. Properties must be listed as "available" to appear here.</p>
+    {% endif %}
+    <label>Monthly rent per seat (৳)
+      <input type="number" name="rent_per_seat" min="1" placeholder="e.g. 8000" required>
+    </label>
+    <label>Gender preference
+      <select name="gender_preference">
+        <option value="any">Any gender welcome</option>
+        <option value="male">Male only</option>
+        <option value="female">Female only</option>
+      </select>
+    </label>
+    <label>Description
+      <textarea name="description" rows="4"
+                placeholder="Describe the room, house rules, preferred lifestyle, furnishings..."></textarea>
+    </label>
+    <button class="button" type="submit">Post Listing</button>
+  </form>
+</section>
+
+{% endif %}
+{% endblock %}

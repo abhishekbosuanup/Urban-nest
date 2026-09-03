@@ -49,7 +49,7 @@
           <th>Home</th>
           <th>Dates</th>
           <th>Status</th>
-          <th>Payment details</th>
+          <th>Lease / Payment</th>
           <th>Action</th>
         </tr>
       </thead>
@@ -70,13 +70,13 @@
 
           <td>
             {% if b.lease_id %}
-            Lease #{{ b.lease_id }} · Payment: {{ b.payment_status }}
-
+            <a href="/leases/{{ b.lease_id }}" class="lease-link">Lease #{{ b.lease_id }}</a>
+            <small>Payment: <span class="status {{ b.payment_status }}">{{ b.payment_status }}</span></small>
             {% if b.transaction_id %}
-            <small>Transaction: {{ b.transaction_id }}</small>
+            <small>Txn: {{ b.transaction_id[:16] }}…</small>
             {% endif %}
             {% else %}
-            {{ b.notes or "—" }}
+            <span class="muted">{{ b.notes or "—" }}</span>
             {% endif %}
           </td>
 
@@ -85,24 +85,30 @@
             <form class="inline" action="/bookings/{{ b.booking_id }}/approve" method="post">
               <button>Approve</button>
             </form>
-
             <form class="inline" action="/bookings/{{ b.booking_id }}/reject" method="post">
               <button class="danger">Reject</button>
             </form>
 
-            {% elif user.role == "renter" and b.lease_id and b.payment_status in ["pending", "failed"] %}
-            <form class="inline" action="/payments/{{ b.lease_id }}/process" method="post">
-              <select name="outcome">
-                <option value="completed">Simulate successful payment</option>
-                <option value="failed">Simulate failed payment</option>
-              </select>
-              <button>Pay ৳{{ "{:,.2f}".format(b.payment_amount) }}</button>
-            </form>
+            {% elif user.role == "landlord" and b.lease_id %}
+            <a class="button small" href="/leases/{{ b.lease_id }}"
+               style="background:#5c6e69">View Lease</a>
 
-            {% elif user.role == "renter" and b.lease_id and b.payment_status == "completed" %}
-            <a class="button small" href="/payments/{{ b.lease_id }}/invoice">
-              Download invoice
-            </a>
+            {% elif user.role == "renter" and b.lease_id %}
+              {% if b.payment_status in ['pending', 'failed'] %}
+              <form class="inline" action="/payments/{{ b.lease_id }}/process" method="post">
+                <select name="outcome">
+                  <option value="completed">Successful</option>
+                  <option value="failed">Failed</option>
+                </select>
+                <button>Pay ৳{{ "{:,.2f}".format(b.payment_amount) }}</button>
+              </form>
+              {% endif %}
+              <a class="button small" href="/leases/{{ b.lease_id }}"
+                 style="background:#5c6e69;margin-top:4px;display:inline-block">View Lease</a>
+              {% if b.payment_status == 'completed' %}
+              <a class="button small" href="/payments/{{ b.lease_id }}/invoice"
+                 style="margin-top:4px;display:inline-block">Invoice</a>
+              {% endif %}
 
             {% else %}
             —

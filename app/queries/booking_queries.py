@@ -192,3 +192,63 @@ def invoice_for_renter(db, lease_id, renter_id):
             (lease_id, renter_id),
         )
         return cur.fetchone()
+
+
+# ─── Lease Agreement ─────────────────────────────────────────────────────────
+
+def _lease_base_sql():
+    return """
+        SELECT l.lease_id, l.booking_id, l.start_date, l.end_date,
+               l.notice_period, l.conditions,
+               b.status AS booking_status, b.notes,
+               p.property_id, p.title, p.address, p.city, p.price,
+               renter.user_id  AS renter_id,
+               renter.name     AS renter_name,
+               renter.phone    AS renter_phone,
+               renter.email    AS renter_email,
+               landlord.user_id AS landlord_id,
+               landlord.name    AS landlord_name,
+               landlord.phone   AS landlord_phone,
+               pay.payment_id, pay.amount AS payment_amount,
+               pay.status       AS payment_status,
+               pay.transaction_id,
+               pay.paid_at
+        FROM LEASE_AGREEMENT l
+        JOIN BOOKING   b        ON b.booking_id   = l.booking_id
+        JOIN PROPERTY  p        ON p.property_id  = b.property_id
+        JOIN USER      renter   ON renter.user_id  = b.renter_id
+        JOIN USER      landlord ON landlord.user_id = p.landlord_id
+        LEFT JOIN PAYMENT pay   ON pay.lease_id   = l.lease_id
+    """
+
+
+def get_lease_for_renter(db, lease_id, renter_id):
+    """Return lease data visible to the renter who holds it."""
+    sql = _lease_base_sql() + " WHERE l.lease_id=%s AND b.renter_id=%s"
+    with db.cursor() as cur:
+        cur.execute(sql, (lease_id, renter_id))
+        return cur.fetchone()
+
+
+def get_lease_for_landlord(db, lease_id, landlord_id):
+    """Return lease data visible to the landlord who owns the property."""
+    sql = _lease_base_sql() + " WHERE l.lease_id=%s AND p.landlord_id=%s"
+    with db.cursor() as cur:
+        cur.execute(sql, (lease_id, landlord_id))
+        return cur.fetchone()
+
+
+def update_lease_terms(db, lease_id, landlord_id, notice_period, conditions):
+    """Landlord updates notice_period and conditions. Returns rowcount."""
+    with db.cursor() as cur:
+        cur.execute(
+            """UPDATE LEASE_AGREEMENT l
+               JOIN BOOKING b   ON b.booking_id  = l.booking_id
+               JOIN PROPERTY p  ON p.property_id = b.property_id
+               SET l.notice_period=%s, l.conditions=%s
+               WHERE l.lease_id=%s AND p.landlord_id=%s""",
+            (notice_period or None, conditions or None, lease_id, landlord_id),
+        )
+        updated = cur.rowcount
+    db.commit()
+    return updated

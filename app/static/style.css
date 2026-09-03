@@ -25,3 +25,161 @@
 .notification-count[hidden] {
   display: none;
 }
+
+/* ── Review module ──────────────────────────────────────────── */
+
+/* Star picker — radio inputs become interactive gold stars */
+.star-picker {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  gap: 4px;
+}
+.star-picker input[type="radio"] {
+  display: none;
+}
+.star-picker label {
+  font-size: 28px;
+  color: #c8d0cc;
+  cursor: pointer;
+  padding: 0;
+  display: inline;
+  font-weight: 400;
+  line-height: 1;
+  transition: color 0.15s;
+}
+/* Fill from hovered/checked star leftward (flex row-reverse trick) */
+.star-picker input:checked ~ label,
+.star-picker label:hover,
+.star-picker label:hover ~ label {
+  color: #f5a623;
+}
+
+/* Rating pill shown next to property title */
+.rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff8ec;
+  border: 1px solid #f5d98a;
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+.star-gold { color: #f5a623; letter-spacing: 1px; }
+
+/* Review count badge (next to "Tenant Reviews" h2) */
+.review-count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--pine);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Individual review card header */
+.review-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.reviewer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stars-row { color: #f5a623; letter-spacing: 2px; font-size: 15px; }
+
+/* Review section wrapper */
+.reviews-section { margin-top: 36px; }
+
+/* Review form block */
+.review-form-section {
+  margin-top: 24px;
+  padding: 22px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.review-form-section h3 { margin: 0 0 16px; font: 600 20px 'Playfair Display'; }
+.form-group { display: grid; gap: 6px; margin-bottom: 4px; }
+.form-label { font-size: 14px; font-weight: 700; }
+
+/* ── Roommate module ────────────────────────────────────────── */
+
+/* Gender preference tag */
+.gender-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--mint);
+  color: var(--pine);
+}
+
+/* Listing status badges */
+.roommate-status-open  { color: #1e7e54; }
+.roommate-status-closed { color: #8c3d34; }
+
+.status-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.roommate-status-open.status-pill  { background: #d4f0e2; }
+.roommate-status-closed.status-pill { background: #f5d6d4; }
+
+/* Roommate meta row (gender + status side by side) */
+.roommate-meta-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 10px 0 4px;
+}
+
+/* Price highlight on listing cards */
+.price-highlight {
+  display: block;
+  font: 700 22px 'Playfair Display';
+  color: var(--pine);
+  margin: 6px 0;
+}
+
+/* My listings section spacing */
+.my-listings-section { margin-top: 52px; }
+.my-listings-section h2 { margin-bottom: 4px; }
+
+/* Linked property card in roommate detail */
+.linked-property-card {
+  margin-top: 32px;
+  padding: 18px;
+  background: var(--mint);
+  border-radius: 10px;
+}
+.linked-property-card h3 a { color: var(--ink); }
+
+/* Poster info in sidebar */
+.poster-card {
+  padding: 14px 0;
+}
+
+/* Owner controls block in sidebar */
+.owner-controls {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+/* About description block */
+.listing-desc { margin-top: 28px; }
+.listing-desc h2 { margin-bottom: 8px; }

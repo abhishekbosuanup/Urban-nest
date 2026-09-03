@@ -1,7 +1,10 @@
 def search_properties(db, city=None, min_price=None, max_price=None, bedrooms=None, amenity=None, landlord_id=None):
     sql = """SELECT p.property_id,p.landlord_id,p.title,p.address,p.city,p.status,p.price,p.description,
     p.bedrooms,p.washrooms,p.balconies,p.size_sqft,p.floor_no,u.name AS landlord_name,
-    GROUP_CONCAT(a.name ORDER BY a.name SEPARATOR ', ') AS amenities FROM PROPERTY p JOIN USER u ON u.user_id=p.landlord_id
+    GROUP_CONCAT(a.name ORDER BY a.name SEPARATOR ', ') AS amenities,
+    ROUND((SELECT AVG(rating) FROM REVIEW rv WHERE rv.property_id=p.property_id),1) AS avg_rating,
+    (SELECT COUNT(*) FROM REVIEW rv WHERE rv.property_id=p.property_id) AS review_count
+    FROM PROPERTY p JOIN USER u ON u.user_id=p.landlord_id
     LEFT JOIN AMENITY a ON a.property_id=p.property_id WHERE p.status='available'"""
     args = []
     if city:
@@ -31,7 +34,9 @@ def search_properties(db, city=None, min_price=None, max_price=None, bedrooms=No
 def get_property(db, property_id):
     with db.cursor() as cur:
         cur.execute("""SELECT p.property_id,p.landlord_id,p.title,p.address,p.city,p.status,p.price,p.description,
-        p.bedrooms,p.washrooms,p.balconies,p.size_sqft,p.floor_no,u.name AS landlord_name,u.phone AS landlord_phone
+        p.bedrooms,p.washrooms,p.balconies,p.size_sqft,p.floor_no,u.name AS landlord_name,u.phone AS landlord_phone,
+        ROUND((SELECT AVG(rating) FROM REVIEW rv WHERE rv.property_id=p.property_id),1) AS avg_rating,
+        (SELECT COUNT(*) FROM REVIEW rv WHERE rv.property_id=p.property_id) AS review_count
         FROM PROPERTY p JOIN USER u ON u.user_id=p.landlord_id WHERE p.property_id=%s""", (property_id,))
         prop = cur.fetchone()
         if prop:

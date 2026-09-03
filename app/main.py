@@ -97,11 +97,18 @@ def edit_property(request: Request, property_id: int, title: str=Form(...), desc
     return go(f"/properties/{property_id}")
 
 @app.get("/properties/{property_id}")
-def property_detail(request: Request, property_id: int):
+def property_detail(request: Request, property_id: int, review_error: str|None=None):
+    user = current_user(request)
     with db_connection() as db:
-        prop=property_queries.get_property(db,property_id); reviews=community_queries.reviews_for_property(db,property_id)
+        prop = property_queries.get_property(db, property_id)
+        reviews = community_queries.reviews_for_property(db, property_id)
+        my_review = (
+            community_queries.get_review_by_renter(db, property_id, user["id"])
+            if user and user["role"] == "renter" else None
+        )
     if not prop: return go("/properties")
-    return page(request,"property_detail.html",property=prop,reviews=reviews)
+    return page(request, "property_detail.html", property=prop, reviews=reviews,
+                my_review=my_review, review_error=review_error)
 
 @app.post("/properties/{property_id}/delete")
 def delete_property(request: Request, property_id: int):
@@ -111,8 +118,27 @@ def delete_property(request: Request, property_id: int):
 
 @app.post("/properties/{property_id}/reviews")
 def review(request: Request, property_id: int, rating: int=Form(...), comment: str=Form(...)):
-    user=require_roles(request,"renter")
-    with db_connection() as db: community_queries.add_review(db,property_id,user["id"],rating,comment)
+    user = require_roles(request, "renter")
+    with db_connection() as db:
+        if community_queries.get_review_by_renter(db, property_id, user["id"]):
+            return go(f"/properties/{property_id}?review_error=You+have+already+reviewed+this+property.+Edit+your+existing+review+below.")
+        community_queries.add_review(db, property_id, user["id"], rating, comment)
+    return go(f"/properties/{property_id}")
+
+
+@app.post("/properties/{property_id}/reviews/{review_id}/edit")
+def edit_review(request: Request, property_id: int, review_id: int, rating: int=Form(...), comment: str=Form(...)):
+    user = require_roles(request, "renter")
+    with db_connection() as db:
+        community_queries.update_review(db, review_id, user["id"], rating, comment)
+    return go(f"/properties/{property_id}")
+
+
+@app.post("/properties/{property_id}/reviews/{review_id}/delete")
+def delete_review_route(request: Request, property_id: int, review_id: int):
+    user = require_roles(request, "renter")
+    with db_connection() as db:
+        community_queries.delete_review(db, review_id, user["id"])
     return go(f"/properties/{property_id}")
 
 @app.post("/bookings")
@@ -170,13 +196,50 @@ def download_invoice(request: Request, lease_id: int):
 
 @app.get("/roommates")
 def roommates(request: Request, city: str|None=None, max_rent: int|None=None, gender: str|None=None):
-    with db_connection() as db: listings=community_queries.roommate_listings(db,city,max_rent,gender)
-    return page(request,"roommates.html",listings=listings)
+    user = current_user(request)
+    with db_connection() as db:
+        listings = community_queries.roommate_listings(db, city, max_rent, gender)
+        my_listings = []
+        available_properties = []
+        if user and user["role"] == "renter":
+            my_listings = community_queries.my_roommate_listings(db, user["id"])
+            available_properties = community_queries.available_properties_for_dropdown(db)
+    return page(request, "roommates.html", listings=listings, my_listings=my_listings,
+                available_properties=available_properties, city=city, max_rent=max_rent, gender=gender)
+
 
 @app.post("/roommates")
 def post_roommate(request: Request, property_id: int=Form(...), rent_per_seat: int=Form(...), gender_preference: str=Form(...), description: str=Form("")):
-    user=require_roles(request,"renter")
-    with db_connection() as db: community_queries.create_roommate(db,property_id,user["id"],rent_per_seat,gender_preference,description)
+    user = require_roles(request, "renter")
+    with db_connection() as db:
+        community_queries.create_roommate(db, property_id, user["id"], rent_per_seat, gender_preference, description)
+    return go("/roommates")
+
+
+@app.get("/roommates/{listing_id}")
+def roommate_detail(request: Request, listing_id: int):
+    with db_connection() as db:
+        listing = community_queries.get_roommate_listing(db, listing_id)
+    if not listing:
+        return go("/roommates")
+    return page(request, "roommate_detail.html", listing=listing)
+
+
+@app.post("/roommates/{listing_id}/status")
+def roommate_status(request: Request, listing_id: int, status: str=Form(...)):
+    user = require_roles(request, "renter")
+    if status not in {"open", "closed"}:
+        return go("/roommates")
+    with db_connection() as db:
+        community_queries.update_roommate_status(db, listing_id, user["id"], status)
+    return go("/roommates")
+
+
+@app.post("/roommates/{listing_id}/delete")
+def delete_roommate(request: Request, listing_id: int):
+    user = require_roles(request, "renter")
+    with db_connection() as db:
+        community_queries.delete_roommate_listing(db, listing_id, user["id"])
     return go("/roommates")
 
 @app.get("/notifications")
@@ -305,6 +368,48 @@ def update_maintenance_status(
 def emergency(request: Request, city: str|None=None):
     with db_connection() as db: contacts=community_queries.emergency_contacts(db,city)
     return page(request,"emergency.html",contacts=contacts)
+
+# ─── Lease Agreement ──────────────────────────────────────────────────────────
+
+@app.get("/leases/{lease_id}")
+def view_lease(request: Request, lease_id: int, edit: str | None = None):
+    user = require_roles(request)
+    with db_connection() as db:
+        if user["role"] == "renter":
+            lease = booking_queries.get_lease_for_renter(db, lease_id, user["id"])
+        elif user["role"] == "landlord":
+            lease = booking_queries.get_lease_for_landlord(db, lease_id, user["id"])
+        else:
+            # admin can see any lease via landlord path without ownership check
+            lease = booking_queries.get_lease_for_landlord(db, lease_id, user["id"])
+            if not lease:
+                # fallback: try without ownership filter for admin
+                from app.queries.booking_queries import _lease_base_sql
+                with db.cursor() as cur:
+                    cur.execute(_lease_base_sql() + " WHERE l.lease_id=%s", (lease_id,))
+                    lease = cur.fetchone()
+    if not lease:
+        return go("/dashboard")
+    landlord_edit = (user["role"] in {"landlord", "admin"} and edit == "1"
+                     and (lease.get("payment_status") != "completed"))
+    return page(request, "lease.html", lease=lease, landlord_edit=landlord_edit)
+
+
+@app.post("/leases/{lease_id}/edit")
+def edit_lease_terms(
+    request: Request,
+    lease_id: int,
+    notice_period: str = Form(""),
+    conditions: str = Form(""),
+):
+    user = require_roles(request, "landlord", "admin")
+    with db_connection() as db:
+        booking_queries.update_lease_terms(
+            db, lease_id, user["id"], notice_period.strip(), conditions.strip()
+        )
+    return go(f"/leases/{lease_id}")
+
+# ─── Admin ────────────────────────────────────────────────────────────────────
 
 @app.post("/admin/properties/{property_id}/status")
 def moderate_property(request: Request, property_id:int, status:str=Form(...)):

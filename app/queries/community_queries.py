@@ -198,3 +198,103 @@ def update_maintenance_request_as_admin(
         )
     db.commit()
     return request_row
+
+
+# ─── Reviews ──────────────────────────────────────────────────────────────────
+
+def get_review_by_renter(db, property_id, renter_id):
+    """Return the renter's existing review for a property, or None."""
+    with db.cursor() as cur:
+        cur.execute(
+            "SELECT * FROM REVIEW WHERE property_id=%s AND renter_id=%s",
+            (property_id, renter_id),
+        )
+        return cur.fetchone()
+
+
+def update_review(db, review_id, renter_id, rating, comment):
+    """Update the renter's own review. Returns rowcount (0 if not owner)."""
+    with db.cursor() as cur:
+        cur.execute(
+            "UPDATE REVIEW SET rating=%s, comment=%s WHERE review_id=%s AND renter_id=%s",
+            (rating, comment, review_id, renter_id),
+        )
+        updated = cur.rowcount
+    db.commit()
+    return updated
+
+
+def delete_review(db, review_id, renter_id):
+    """Delete the renter's own review. Returns rowcount (0 if not owner)."""
+    with db.cursor() as cur:
+        cur.execute(
+            "DELETE FROM REVIEW WHERE review_id=%s AND renter_id=%s",
+            (review_id, renter_id),
+        )
+        deleted = cur.rowcount
+    db.commit()
+    return deleted
+
+
+# ─── Roommate Matching ────────────────────────────────────────────────────────
+
+def get_roommate_listing(db, listing_id):
+    """Return a single roommate listing with property and poster details."""
+    with db.cursor() as cur:
+        cur.execute(
+            """SELECT r.*, p.title, p.city, p.address, p.bedrooms, p.washrooms, p.price,
+                      u.name AS poster_name, u.phone AS poster_phone, u.email AS poster_email
+               FROM ROOMMATE r
+               JOIN PROPERTY p ON p.property_id = r.property_id
+               JOIN USER u ON u.user_id = r.renter_id
+               WHERE r.listing_id = %s""",
+            (listing_id,),
+        )
+        return cur.fetchone()
+
+
+def available_properties_for_dropdown(db):
+    """Return all available properties for the roommate post-form dropdown."""
+    with db.cursor() as cur:
+        cur.execute(
+            "SELECT property_id, title, city FROM PROPERTY WHERE status='available' ORDER BY title"
+        )
+        return cur.fetchall()
+
+
+def update_roommate_status(db, listing_id, renter_id, status):
+    """Open or close a roommate listing. Returns rowcount (0 if not owner)."""
+    with db.cursor() as cur:
+        cur.execute(
+            "UPDATE ROOMMATE SET status=%s WHERE listing_id=%s AND renter_id=%s",
+            (status, listing_id, renter_id),
+        )
+        updated = cur.rowcount
+    db.commit()
+    return updated
+
+
+def delete_roommate_listing(db, listing_id, renter_id):
+    """Delete a roommate listing owned by this renter."""
+    with db.cursor() as cur:
+        cur.execute(
+            "DELETE FROM ROOMMATE WHERE listing_id=%s AND renter_id=%s",
+            (listing_id, renter_id),
+        )
+        deleted = cur.rowcount
+    db.commit()
+    return deleted
+
+
+def my_roommate_listings(db, renter_id):
+    """Return all roommate listings (open and closed) posted by this renter."""
+    with db.cursor() as cur:
+        cur.execute(
+            """SELECT r.*, p.title, p.city
+               FROM ROOMMATE r
+               JOIN PROPERTY p ON p.property_id = r.property_id
+               WHERE r.renter_id = %s
+               ORDER BY r.created_at DESC""",
+            (renter_id,),
+        )
+        return cur.fetchall()

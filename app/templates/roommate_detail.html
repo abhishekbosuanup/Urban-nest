@@ -1,0 +1,111 @@
+{% extends 'base.html' %}{% block content %}
+<section class="detail">
+  <!-- ── Left column ─────────────────────────────── -->
+  <div>
+    <p class="eyebrow">{{ listing.city|upper }} · ROOMMATE / SUBLET</p>
+    <h1>{{ listing.title }}</h1>
+
+    <div class="roommate-meta-row">
+      <span class="gender-tag gender-{{ listing.gender_preference }}">
+        {% if listing.gender_preference == 'any' %}
+          👥 Any gender welcome
+        {% elif listing.gender_preference == 'male' %}
+          🚹 Male preferred
+        {% else %}
+          🚺 Female preferred
+        {% endif %}
+      </span>
+      <span class="roommate-status-{{ listing.status }} status-pill">
+        {% if listing.status == 'open' %}● Available{% else %}✕ Closed{% endif %}
+      </span>
+    </div>
+
+    <!-- Key facts -->
+    <div class="facts" style="margin-top:20px">
+      <span>🛏 {{ listing.bedrooms }} Bedroom{% if listing.bedrooms != 1 %}s{% endif %}</span>
+      <span>🚿 {{ listing.washrooms }} Washroom{% if listing.washrooms != 1 %}s{% endif %}</span>
+      <span>📍 {{ listing.address }}</span>
+    </div>
+
+    <!-- Description -->
+    <div class="listing-desc">
+      <h2>About this listing</h2>
+      <p class="lead">{{ listing.description or 'No additional description provided.' }}</p>
+    </div>
+
+    <!-- Linked property -->
+    <div class="linked-property-card">
+      <p class="eyebrow" style="margin-bottom:6px">FULL PROPERTY LISTING</p>
+      <h3 style="margin:0 0 6px"><a href="/properties/{{ listing.property_id }}">{{ listing.title }}</a></h3>
+      <p class="muted" style="margin:0">{{ listing.city }} · ৳{{ "{:,}".format(listing.price) }} / month full rent</p>
+      <a class="button small" href="/properties/{{ listing.property_id }}" style="margin-top:12px;display:inline-block">
+        View full property →
+      </a>
+    </div>
+  </div>
+
+  <!-- ── Right sidebar ──────────────────────────── -->
+  <aside class="booking">
+    <p class="price">৳{{ "{:,}".format(listing.rent_per_seat) }}<small> / seat / month</small></p>
+    <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+
+    <!-- Poster info -->
+    <div class="poster-card">
+      <p class="eyebrow" style="margin-bottom:8px">POSTED BY</p>
+      <p style="font-weight:700;margin:0 0 4px">{{ listing.poster_name }}</p>
+      {% if user %}
+        {% if listing.poster_phone %}
+        <p class="muted" style="margin:0 0 4px">📞 {{ listing.poster_phone }}</p>
+        {% endif %}
+        <p class="muted" style="margin:0">✉ {{ listing.poster_email }}</p>
+      {% else %}
+      <p class="muted" style="margin-top:8px;font-size:13px">
+        <a href="/login">Log in</a> to see contact details.
+      </p>
+      {% endif %}
+    </div>
+
+    <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+
+    {% if listing.status == 'open' %}
+      {% if not user %}
+      <a class="button" href="/login" style="width:100%;text-align:center;display:block">
+        Log in to enquire
+      </a>
+      {% elif user.role == 'renter' and listing.renter_id != user.id %}
+      <p class="muted" style="font-size:13px;margin-top:8px">
+        Interested? Use the contact details above to reach out to the poster directly.
+      </p>
+      {% endif %}
+    {% else %}
+    <p class="muted" style="font-size:13px">This listing is currently closed.</p>
+    {% endif %}
+
+    <!-- Owner controls -->
+    {% if user and user.role == 'renter' and listing.renter_id == user.id %}
+    <div class="owner-controls">
+      <p class="eyebrow" style="margin-bottom:10px">YOUR LISTING</p>
+      {% if listing.status == 'open' %}
+      <form method="post" action="/roommates/{{ listing.listing_id }}/status" style="margin:0 0 8px">
+        <input type="hidden" name="status" value="closed">
+        <button class="button" style="width:100%;background:#5c6e69">Mark as Closed</button>
+      </form>
+      {% else %}
+      <form method="post" action="/roommates/{{ listing.listing_id }}/status" style="margin:0 0 8px">
+        <input type="hidden" name="status" value="open">
+        <button class="button" style="width:100%">Reopen Listing</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/roommates/{{ listing.listing_id }}/delete"
+            onsubmit="return confirm('Permanently delete this listing?')" style="margin:0">
+        <button class="danger" style="width:100%">Delete Listing</button>
+      </form>
+    </div>
+    {% endif %}
+  </aside>
+</section>
+
+<div style="margin-top:30px">
+  <a href="/roommates" class="muted" style="font-size:14px">← Back to all roommate listings</a>
+</div>
+{% endblock %}
